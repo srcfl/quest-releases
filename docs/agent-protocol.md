@@ -419,7 +419,7 @@ home brief or matter-level priorities.
 | `blocking` | string? | Up to 300 chars. |
 | `waiting_on` | string? | Up to 200 chars. |
 | `waiting_since` | RFC 3339? | Optional (Nod >= 0.10.10): since when the matter waits on `waiting_on`. When absent, Nod keeps its own clock: it starts when `waiting_on` is first set or names a different party (case and spacing ignored, so rewording the same party keeps it), and clears when `waiting_on` is cleared or the matter is done. A value you send wins. Nod shows the age ("Waiting on X · 3d") and, past the user's threshold (default 3 days), offers a Nudge: an ordinary `act` request on the matter whose prompt starts with `Nudge:` and asks you to draft a follow-up and propose it for approval. A value that is not RFC 3339 is ignored with a warning. |
-| `next_steps` | step[] | Up to 20: `{"id","text","done"?,"do_it"?}`. `do_it: true` gives the step its own "Do it" button. The user's ticks are local and survive pushes. |
+| `next_steps` | step[] | Up to 20: `{"id","text","done"?,"do_it"?}`. Shown as the matter's plan. `do_it: true` marks a step you can do yourself; it is accepted, but from Nod 0.10.14 it adds no button of its own (before that the Classic look gave such a step a "Do it" button). A step ticked in Nod (by your result's `step_id`, or by the user in the Quest look) stays ticked across pushes. |
 | `do_it` | object? | `{"label" (up to 60), "preview" (up to 1000)}`. Absent means no "Do it for me" button. |
 | `due` | time? | RFC 3339 or `YYYY-MM-DD`. |
 | `updated_at` | RFC 3339 | Required. |
@@ -609,22 +609,30 @@ agent pushed (mail message id, calendar event id, `owner/repo#n`, project item i
 | `ask` | `prompt`, `item`? | Answer the question. Result `summary` (plus optional hint `actions`). |
 | `fix` | `item`, `prompt`? | Gather context and propose 1 to 3 actions (result `proposal`). Push `running` first. |
 | `act` | `item`, `prompt` | Like `fix`, steered by what the user typed. Answer with `summary` and/or `proposal`. On a matter also `thread` and `previous_dismissed`?. |
-| `do_it` | `matter:{"id","step_id"?}`, `params:{"step_ids"}`?, `prompt`?, `previous_dismissed`? | "Do it for me" on a matter, one step, or the selected steps (`params.step_ids`). Push `running`, then a `proposal` or `done` with `link`. Use `needs_you` with a question in `summary` when the user must decide. |
+| `do_it` | `matter:{"id","step_id"?}`, `params:{"step_ids"}`?, `prompt`?, `previous_dismissed`? | "Do it for me" on a matter (`params.step_ids`: its open steps) or on one step (`matter.step_id`). Push `running`, then a `proposal` or `done` with `link`. Use `needs_you` with a question in `summary` when the user must decide. |
 | `step_done` / `step_undone` | `matter:{"id","step_id"}` | Bookkeeping: reflect it in the next matters push. No result needed. |
 | `approve` | `approve:{…}` | Execute exactly the approved action (section 6). |
-| `dismiss` | `dismiss:{…}` (optional `comment`) | Mark the proposal or action dismissed. Do nothing else. Read the `comment` for why. |
+| `dismiss` | `dismiss:{…}` (optional `comment`) | Mark the proposal or action dismissed. Do nothing else. Read the `comment` for why, when there is one. |
 
 Requests about a matter (`act`, `ask` or `fix` on an item of type `matter`, and every `do_it`)
 also carry `matter_id` and `memory`. A matter `act` also carries `thread` (section 7).
 
 **`params.step_ids`** (Nod >= 0.8.0, on `do_it`): the matter's `next_steps` ids the agent
-should do. In the matter view the user ticks steps on the left and presses "Do selected (N)",
-or presses "Do all for me" with none ticked, which sends every step that is not done. Steps
-the user marked done (the right-hand "Mark done" control, which sends `step_done`) are never
+should do. The matter's button ("Do it for me" or your own `do_it.label`; "Accept" and
+"Accept all" in the Quest look) sends every step that is not done. Done steps are never
 included. Do only those steps; leave the others alone. The field is backward compatible: an
-agent that ignores it does the whole matter, as before. A single step's own "Do it" button
-still sends `matter.step_id`. `step_ids` holds 1 to 100 ids; `params` is left out when there
-are no steps to name.
+agent that ignores it does the whole matter, as before. `step_ids` holds 1 to 100 ids; `params`
+is left out when there are no steps to name.
+
+**What the user can do with steps** (Nod >= 0.10.14; nothing changed on the wire). The steps
+are your plan, and the user approves what you propose for them. In the Classic look they are a
+read-only list: there is no box to tick, no button per step and no picking of steps (the
+"Do selected (N)" of Nod 0.8.0 to 0.10.13 is gone), so Classic sends no `matter.step_id`, no
+`step_done` and no `step_undone`. In the Quest look one box per step marks it done or open
+again (`step_done` / `step_undone`), and "Do this" on an open step sends a `do_it` with
+`matter.step_id` and that one id in `params.step_ids`. Handle every request as before; an agent
+needs no change. To have a step shown as done, push it with `done: true`, or name it as
+`step_id` in the result of the action that did it.
 
 <!-- check: request -->
 ```json
@@ -974,9 +982,15 @@ Dismiss carries `dismiss:{"request_id"}` for a whole proposal, `{"request_id","a
 one of its actions, or `{"matter_id","action_id"}` for a matter action. Mark it dismissed and do
 nothing else.
 
-The user may add a short reason (Nod >= 0.5.3): `comment`, up to 500 characters, omitted when
-empty. On a matter, Nod also adds a user turn to the matter's thread:
-`Dismissed "<action label>": <comment>` (or `Dismissed "<action label>"` without a comment).
+`comment` (Nod >= 0.5.3) is the user's short reason, up to 500 characters, omitted when there
+is none. From Nod 0.10.14 Dismiss is one tap and no longer asks for a reason, so `comment` is
+absent; the field stays valid and older versions still send it. A user who wants to say why
+writes it in the matter's chat (an ordinary `act`) or uses "Ask for changes" (section 4). After
+the tap Nod offers Undo for 5 seconds and sends the `dismiss` only when that time is up (or
+earlier, just before the user's next request): a dismiss that was undone is never sent, and
+requests always arrive in the order the user made them. On a matter, Nod also adds a user turn
+to the matter's thread: `Dismissed "<action label>"` (`Dismissed "<action label>": <comment>`
+when there is a comment).
 Dismissed actions come back in `previous_dismissed` on the next `do_it` or matter `act`
 (section 4). A dismiss never blocks the matter: the user can press Do it for me or write in the
 chat right after it.
@@ -1112,8 +1126,9 @@ a stateless agent run can continue it:
   turns are plain text.
 - An agent turn's text is the result's `summary` (or `error`), plus one line per proposal action:
   `[<action id> <kind>: <status>] <label>`. `do_it` runs on the matter appear as turns too.
-- A dismiss on the matter appears as a user turn `Dismissed "<action label>": <comment>`
-  (section 6.3). Treat it as the user's answer: do not propose that action again.
+- A dismiss on the matter appears as a user turn `Dismissed "<action label>"`, with
+  `: <comment>` after it when there is one (section 6.3). Treat it as the user's answer: do
+  not propose that action again.
 - Answer like any `act`: `running` first, then `summary` and/or `proposal`. Never re-propose an
   action the thread shows as sent or done.
 
