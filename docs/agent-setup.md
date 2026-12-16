@@ -46,9 +46,10 @@ Below, `nod` means `/Applications/Nod.app/Contents/MacOS/nod`.
   - https://raw.githubusercontent.com/srcfl/quest-releases/main/docs/integrations/grokbot/routines/app-requests.md
   - https://raw.githubusercontent.com/srcfl/quest-releases/main/docs/integrations/grokbot/routines/hourly-sync.md
   - https://raw.githubusercontent.com/srcfl/quest-releases/main/docs/integrations/grokbot/routines/realtime-mail.md
-- Claude Code (a local bridge and a skill):
+- Claude Code (a local bridge and a skill, installed by one script; see Appendix B):
   - https://raw.githubusercontent.com/srcfl/quest-releases/main/docs/integrations/claude/README.md
   - https://raw.githubusercontent.com/srcfl/quest-releases/main/docs/integrations/claude/skill/nod/SKILL.md
+  - https://raw.githubusercontent.com/srcfl/quest-releases/main/docs/integrations/claude/install.sh
 
 `nod setup` also writes the protocol for the installed Quest! version to `~/.nod/SETUP.md` on the
 Mac.
@@ -224,8 +225,22 @@ sources, pushed 54 mails, 37 events and 6 matters; I sync every hour."
 
 ## Appendix B: Claude Code
 
-- Install the bridge and skill from `integrations/claude/` (`install.sh`). The bridge listens
-  on `http://127.0.0.1:47110/nod`: pass that as `--url`.
+- Install the bridge and skill on the Mac with the public installer. It needs no checkout
+  and no login: it downloads its files from the same public folder over HTTPS and checks
+  them against the published checksums. Ask the user which of their Claude Code tools may
+  read (mail, calendar, …) and which may write, or look them up with `claude mcp list`:
+
+  ```
+  curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/srcfl/quest-releases/main/docs/integrations/claude/install.sh | bash -s -- --read-tools "<read tools>" --write-tools "<write tools>"
+  ```
+
+  Without `--read-tools` Claude can use only Quest!'s own tools, so name at least the mail
+  and calendar read tools. Change them later with
+  `~/.nod/claude-bridge/installer/install.sh --read-tools … --write-tools …`. If the
+  installer reports a failed download or checksum, nothing was changed: try again.
+- The bridge listens on `http://127.0.0.1:47110/nod`: pass that as `--url`. Steps 4 and 7
+  are then done by the installer (the bridge is the webhook and the request handler, and a
+  LaunchAgent runs the sync).
 - The bridge reads the HMAC secret from the macOS Keychain item Quest! creates, so pair in the
   default hmac mode with only `--code-stdin`; the first ping verifies, and you do not need to
   store the printed secret anywhere else.

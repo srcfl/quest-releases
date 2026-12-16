@@ -10,8 +10,9 @@ any other service itself.** You do: you read the user's sources with the user's 
 (their mail and calendar MCP servers or connectors), push what you found into Nod, and
 answer the requests the user makes in Nod. Nod shows; you act, and only after approval.
 
-Full protocol: `docs/agent-protocol.md` in the Nod repository. This skill is the working
-summary.
+Full protocol:
+https://raw.githubusercontent.com/srcfl/quest-releases/main/docs/agent-protocol.md (also in
+`~/.nod/SETUP.md` after `nod setup`). This skill is the working summary.
 
 ## Talking to Nod
 

@@ -18,9 +18,11 @@ launchd, every 30 min: claude -p "sync" ──▶ nod ingest sources / mail / ca
 ```
 
 **The easy way (Nod >= 0.7.0):** in Quest!, press **Copy connection link** (onboarding or
-Settings > Agent) and paste it to Claude Code. Claude reads `docs/agent-setup.md`, runs the
-installer below, and pairs with `nod agent pair` using the bridge URL. The link is valid for
-15 minutes and works once.
+Settings > Agent) and paste it to Claude Code. Claude reads the setup guide the link points
+at, runs the installer below, and pairs with `nod agent pair` using the bridge URL. The link
+is valid for 15 minutes and works once.
+
+Everything you need is in this public folder and in the app: you do not need Quest!'s source.
 
 ## Install (about 10 minutes)
 
@@ -33,16 +35,26 @@ installer below, and pairs with `nod agent pair` using the bridge URL. The link 
 4. Note the tool names Claude may use: **read** tools (search mail, read a thread, list
    events) and **write** tools (send or reply to mail, mark as read, answer an invitation).
    In `claude`, `/mcp` lists them as `mcp__<server>__<tool>`.
-5. Run the installer from this folder:
+5. Run the installer in Terminal (one command; replace the tool names with yours):
    ```sh
-   integrations/claude/install.sh \
+   curl --proto '=https' --tlsv1.2 -fsSL \
+     https://raw.githubusercontent.com/srcfl/quest-releases/main/docs/integrations/claude/install.sh \
+     | bash -s -- \
      --read-tools  "mcp__mail__search_emails mcp__mail__get_thread mcp__calendar__list_events" \
      --write-tools "mcp__mail__send_email mcp__mail__modify_labels"
    ```
-   This copies the `nod` skill to `~/.claude/skills/nod/`, registers Quest!'s MCP server
+   The installer downloads the files in the table below from this folder, over HTTPS and
+   without any login, and checks each one against the published `SHA256SUMS` before it
+   uses it. If a download or a check fails it says so and changes nothing. To read it
+   first, download `install.sh` with the same `curl` command and `-o install.sh` in place
+   of the pipe, then run `bash install.sh` with the same options. If you have a full copy
+   of this folder, run `./install.sh` there: it then uses the files next to it and
+   downloads nothing.
+
+   It copies the `nod` skill to `~/.claude/skills/nod/`, registers Quest!'s MCP server
    (`claude mcp add --scope user nod -- nod mcp`), and starts two LaunchAgents: the bridge
    on `http://127.0.0.1:47110/nod`, and the periodic sync (default every 30 min,
-   `--interval MIN`).
+   `--interval MIN`). It also keeps a copy of itself in `~/.nod/claude-bridge/installer/`.
 6. In Quest!, open onboarding or **Settings > Agent**. Agent name: `Claude`. URL:
    `http://127.0.0.1:47110/nod`. Auth: **HMAC**, then **Generate HMAC secret**. Quest! keeps
    the secret in the macOS Keychain, where the bridge reads it. Press **Done**.
@@ -54,18 +66,29 @@ installer below, and pairs with `nod agent pair` using the bridge URL. The link 
    `~/Library/Logs/nod-claude-sync.log`; it holds counts and timings, never content.
 9. Try it out: open a mail in Quest!, choose **Fix**, and approve a proposal.
 
-Uninstall: `integrations/claude/install.sh --uninstall`.
+**Change options later:** run `~/.nod/claude-bridge/installer/install.sh` with the new options
+(it works offline, from the copy the installer kept).
+
+**Uninstall:** `~/.nod/claude-bridge/installer/install.sh --uninstall`. It stops and removes
+the two LaunchAgents, the `nod` skill, the bridge, the installer copy and, if the installer
+added it, the `nod` MCP server. It leaves the request queue in `~/.nod/claude-bridge` and the
+logs in `~/Library/Logs/nod-claude-*.log`. If the copy is gone, the `curl` command above with
+`--uninstall` in place of the tool options does the same.
 
 ## Files
 
+Published next to this guide (`docs/integrations/claude/` in the public
+srcfl/quest-releases repository):
+
 | Path | What |
 |---|---|
+| `install.sh` | The installer and uninstaller. |
 | `skill/nod/SKILL.md` | The skill: how to sync, the payload formats, how to answer each request kind, safety rules. Also works when uploaded to claude.ai or used in interactive `claude`. |
 | `bridge/nod_claude_bridge.py` | The bridge (Python 3.9+ stdlib): `serve` (webhook) and `sync` (one sync run). |
 | `bridge/test_bridge.py` | Automated test with fake `claude` and `nod` executables (no API calls). |
 | `launchd/*.plist` | LaunchAgent templates; `install.sh` fills them in. |
 | `routine/desktop-scheduled-task.md` | Alternative: periodic sync as a Claude Desktop scheduled task. |
-| `RESEARCH.md` | The Claude Code features used, with doc links. |
+| `SHA256SUMS` | Checksums of the files above; `install.sh` checks its downloads against it. |
 
 ## How the bridge works
 
@@ -131,8 +154,11 @@ allowlist stays narrow.
 | `NOD_BRIDGE_HOME` | `~/.nod/claude-bridge` | queue, lock, step notes |
 | `CLAUDE_BIN`, `NOD_BIN` | found on `PATH` at install | |
 
-To change a value, edit `~/Library/LaunchAgents/dev.wachtelhund.nod.claude-*.plist` and
-run `install.sh` again, or set the variables before running it.
+The tool lists, port and interval are installer options: run
+`~/.nod/claude-bridge/installer/install.sh` again with the new values (it rewrites both
+LaunchAgents). For any other variable, edit
+`~/Library/LaunchAgents/dev.wachtelhund.nod.claude-*.plist`, then log out and in again;
+a later installer run writes both files afresh.
 
 ## Troubleshooting
 
@@ -147,4 +173,7 @@ run `install.sh` again, or set the variables before running it.
   **Sync now**.
 - **Nothing syncs**: run `launchctl list | grep nod.claude` and check the two logs in
   `~/Library/Logs/`.
-- Tests: `python3 integrations/claude/bridge/test_bridge.py` (part of `scripts/gate.sh`).
+- **The installer says a download or a checksum failed**: nothing was installed or changed.
+  Check your network and try again in a few minutes.
+- Tests: `python3 bridge/test_bridge.py` in a copy of this folder (fake `claude` and `nod`,
+  no API calls).
