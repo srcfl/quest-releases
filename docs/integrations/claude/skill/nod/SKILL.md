@@ -93,7 +93,10 @@ never invent one. Source ids are stable, `[a-z0-9._-]{1,40}`.
    Each `sources` entry points at evidence you pushed: `{"source_id":"mail","id":"<message
    id>"}`, `{"source_id":"calendar","id":"<event id>"}`, `{"source_id":"tracker","id":"T-123"}`.
    Summarize; never copy mail bodies into matters. Pure FYI is not a matter. Keep ids stable
-   across runs. Steps the user ticked in Nod (listed in the sync prompt) stay ticked.
+   across runs. Push every finished step with `done: true`: your push decides what shows as
+   done. The user cannot tick steps (Nod >= 0.10.15), and ticks made by hand in older versions
+   were cleared once at the update. Steps listed in the sync prompt come from an older Nod:
+   set their `done` as it says.
    **Closed stays closed.** Once the user closed a matter, keep pushing it with `state:"done"`
    and the same `id`, or leave it out. Never push it as active again, and never recreate it under
    a new id from the same evidence (the old mail thread, an open todo in a project tool, a merged
@@ -140,7 +143,7 @@ get no request, so they use the saved copy.
 | `dismiss` | `dismiss:{request_id,action_id?}` | Nothing. | (the bridge answers) |
 | `mark_read` / `mark_unread` | `mail_ids` | Mark those messages in the mail provider. | `done` or `failed` |
 | `sync` | `scope:"all"` | Run the sync above. | (the bridge answers) |
-| `step_done` / `step_undone` | `matter:{id,step_id}` | Bookkeeping: reflect in the next matters push. | none |
+| `step_done` / `step_undone` | `matter:{id,step_id}` | Only from Nod older than 0.10.15 (the user ticked or unticked a step). Bookkeeping: push that step with the matching `done` in the next matters push. | none |
 
 Item ids: mail = the provider's message id, event = the event id you pushed, other
 evidence = the item `id` you pushed for its source, matter = the matter id.

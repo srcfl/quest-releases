@@ -55,7 +55,10 @@ the protocol document.
 - `sources` are small references to evidence you pushed: `{"source_id","id","label"?}` (Quest!
   >= 0.6.0; older versions take `{"type","ref","label","url"?}`). **Never copy mail bodies or
   issue text into a matter: summarize.**
-- Use stable ids (`m-<short-slug>`) so the user's ticked steps and chat history stay attached.
+- Use stable ids (`m-<short-slug>`, and stable step ids) so the chat history and the steps
+  your results finished stay attached. Push every finished step with `done: true`: the user
+  cannot tick steps (Quest! >= 0.10.15), and ticks made by hand in older versions were cleared
+  once at the update, so your push decides what shows as done.
 - **Closed stays closed.** Once the user closed a matter, keep pushing it with `state:"done"`
   and the same `id`, or leave it out. Never push it as active again, and never recreate it under
   a new id from the same evidence (the old mail thread, an open todo in a project tool, a merged

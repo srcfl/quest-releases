@@ -210,7 +210,8 @@ def queued():
 
 
 def note_step(req):
-    """step_done/step_undone are bookkeeping: remembered for the next sync, no Claude run."""
+    """step_done/step_undone (only from Nod older than 0.10.15, where the user could tick a
+    step) are bookkeeping: remembered for the next sync, no Claude run."""
     line = json.dumps({"kind": req["kind"], "matter": req.get("matter")}) + "\n"
     p = os.path.join(HOME, "steps.jsonl")
     fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
@@ -381,8 +382,10 @@ def run_sync(allowed):
     prompt = SYNC_PROMPT
     if steps:
         prompt += (
-            "\nThe user ticked or unticked these matter steps in Nod since the last sync; "
-            "reflect them in the matters push:\n" + json.dumps(steps) + "\n"
+            "\nAn older Nod (before 0.10.15) reported that the user ticked (step_done) or "
+            "unticked (step_undone) these matter steps since the last sync. Nod does not keep "
+            "such ticks once it updates, so push each of these steps with `done` true (step_done) "
+            "or false (step_undone) in the matters push:\n" + json.dumps(steps) + "\n"
         )
     _, err = run_claude(prompt, allowed)
     if err is None:

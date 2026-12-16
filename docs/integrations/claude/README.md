@@ -106,7 +106,8 @@ srcfl/quest-releases repository):
   pushes with `nod ingest agent -`. If anything fails, Quest! gets `status: failed` with a
   short reason.
 - Request kinds that need no Claude run: `ping`, `dismiss` (marked done), and
-  `step_done`/`step_undone` (remembered and handed to the next sync).
+  `step_done`/`step_undone` (remembered and handed to the next sync; only Quest! older than
+  0.10.15 sends them, since the user can no longer tick a step).
 - Logs hold request ids, kinds, durations and exit codes only. The secret is never logged
   and is removed from the environment before Claude starts.
 

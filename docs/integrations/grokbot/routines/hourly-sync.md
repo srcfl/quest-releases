@@ -106,7 +106,9 @@ Rebuild the user's picture of what is going on from all evidence (mail threads, 
 issues and pull requests, project tools, chat):
 
 - One matter per real-world thing. Merge evidence; never one matter per mail.
-- Keep ids stable across runs (`m-<slug>`), so Quest! keeps the user's ticked steps and chat.
+- Keep ids stable across runs (`m-<slug>`, and step ids), so Quest! keeps the matter's chat.
+  Push every finished step with `done: true`: the user cannot tick steps (Quest! >= 0.10.15)
+  and older hand-made ticks were cleared once at the update, so your push decides.
 - For each matter: `status` (one line, now), `state` (`active`, `waiting`, `blocked`, `done`),
   `priority` (your order), `phase` and `progress` if meaningful, `blocking` / `waiting_on`,
   `next_steps` for the user (mark the ones you can do with `do_it:true`), `due`, `sources`

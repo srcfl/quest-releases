@@ -419,7 +419,7 @@ home brief or matter-level priorities.
 | `blocking` | string? | Up to 300 chars. |
 | `waiting_on` | string? | Up to 200 chars. |
 | `waiting_since` | RFC 3339? | Optional (Nod >= 0.10.10): since when the matter waits on `waiting_on`. When absent, Nod keeps its own clock: it starts when `waiting_on` is first set or names a different party (case and spacing ignored, so rewording the same party keeps it), and clears when `waiting_on` is cleared or the matter is done. A value you send wins. Nod shows the age ("Waiting on X · 3d") and, past the user's threshold (default 3 days), offers a Nudge: an ordinary `act` request on the matter whose prompt starts with `Nudge:` and asks you to draft a follow-up and propose it for approval. A value that is not RFC 3339 is ignored with a warning. |
-| `next_steps` | step[] | Up to 20: `{"id","text","done"?,"do_it"?}`. Shown as the matter's plan. `do_it: true` marks a step you can do yourself; it is accepted, but from Nod 0.10.14 it adds no button of its own (before that the Classic look gave such a step a "Do it" button). A step ticked by your result's `step_id` stays ticked across pushes. The user cannot tick steps (Nod >= 0.10.15); the ticks they provably made in an older version are forgotten at the update (see section 4), and for those steps your push decides. |
+| `next_steps` | step[] | Up to 20: `{"id","text","done"?,"do_it"?}`. Shown as the matter's plan. `do_it: true` marks a step you can do yourself; it is accepted, but from Nod 0.10.14 it adds no button of its own (before that the Classic look gave such a step a "Do it" button). A step ticked by your result's `step_id` stays ticked across pushes. The user cannot tick steps (Nod >= 0.10.15); the ticks they made in an older version are cleared at the update (see "Ticks from older versions" in section 4), and for those steps your push decides. |
 | `do_it` | object? | `{"label" (up to 60), "preview" (up to 1000)}`. Absent means no "Do it for me" button. |
 | `due` | time? | RFC 3339 or `YYYY-MM-DD`. |
 | `updated_at` | RFC 3339 | Required. |
@@ -619,9 +619,9 @@ Requests about a matter (`act`, `ask` or `fix` on an item of type `matter`, and 
 also carry `matter_id` and `memory`. A matter `act` also carries `thread` (section 7).
 
 **`params.step_ids`** (Nod >= 0.8.0, on `do_it`): the matter's `next_steps` ids the agent
-should do. The matter's button ("Do it for me" or your own `do_it.label`; "Accept" and
-"Accept all" in the Quest look) sends every step that is not done. Done steps are never
-included. Do only those steps; leave the others alone. The field is backward compatible: an
+should do. The matter's button ("Do it for me" or your own `do_it.label`; "Accept" in the
+Quest look, which until Nod 0.10.15 also had "Accept all" under the steps for the same
+request) sends every step that is not done. Done steps are never included. Do only those steps; leave the others alone. The field is backward compatible: an
 agent that ignores it does the whole matter, as before. `step_ids` holds 1 to 100 ids; `params`
 is left out when there are no steps to name.
 
@@ -639,13 +639,48 @@ Quest look only; up to 0.10.13 from both looks, including "Do selected (N)" with
 steps). Handle every request as before; an agent needs no change.
 
 To have a step shown as done, push it with `done: true`, or name it as `step_id` in the result
-of the action that did it (that tick stays across pushes). Ticks the user provably made by
-hand in an older Nod are forgotten when it updates to 0.10.15: an untick, and a tick whose
-`step_done` request Nod still holds (not yet sent, or delivered in the last 7 days). You were
-sent a `step_done` for each, so push those steps with `done: true` if they are done. Every
-other tick is kept, whatever its age (Nod cannot tell whose it was), so no finished step
-reopens at the update. A step that has no tick and that you push as open is shown as open and
-is sent with the next "Do it for me".
+of the action that did it (that tick stays across pushes). `done: true` in your matters push
+is the one that always holds; see below.
+
+**Ticks from older versions** (a one-time cleanup; nothing is sent to you about it). A step
+the user ticked by hand in an older Nod would be stuck now that the steps are read only, so
+those ticks are cleared and the step shows what you push:
+
+- Nod 0.10.15 cleared, once, only the ticks it could prove were the user's: an untick, and a
+  tick whose `step_done` request it still held (not yet sent, or delivered in the last 7
+  days). It kept every other tick.
+- Nod 0.10.16 clears, once, on its first start (also where 0.10.15 already ran its pass),
+  every tick it cannot prove is yours, whatever its age.
+
+Nod stores no origin with a tick, and it does not store the `step_id` of a result. A tick
+counts as yours when one of these holds:
+
+1. A result of yours for that matter with an action `done` or `sent` (or an `approve` result
+   that says `done`) was received in the same second the tick was written. This is how your
+   tick is made, and it holds until you push a result for that same `request_id` again.
+2. Nod still holds a `do_it` request for that one step (`matter.step_id`, sent by Nod older
+   than 0.10.15; a request is kept 7 days after delivery), and its result has an action
+   `done` or `sent`.
+3. The tick was written less than 7 days before the user's ticking ended on that Mac (the
+   first start of 0.10.15, or of 0.10.16 when it updates from 0.10.14 or older), or any time
+   after, and no `step_done` or `step_undone` of the user's names it. In that time every tick
+   made by hand still has its request, so a tick without one is yours.
+
+So a step you finished can reopen at the update to 0.10.16, and only when all of this holds:
+
+- it was ticked through a result (the result's `step_id`, or a `do_it` for that one step),
+  and your matters push does not say `done: true` for it;
+- that was more than 7 days before the user's ticking ended on that Mac;
+- you pushed a result for the same `request_id` again after the one that ticked it (if the
+  tick came with an `approve` result: for the approve's `request_id`), so its receive time
+  no longer matches the tick;
+- no `do_it` request for that one step is still held (it was delivered more than 7 days ago,
+  or the step was named only in the result).
+
+If a step you finished shows open again, push it with `done: true`: it shows done at once.
+For the user's cleared ticks you were sent a `step_done` each, so push those steps with
+`done: true` if they are done. A step that has no tick and that you push as open is shown as
+open and is sent with the next "Do it for me".
 
 <!-- check: request -->
 ```json
